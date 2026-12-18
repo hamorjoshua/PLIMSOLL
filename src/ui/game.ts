@@ -1,10 +1,10 @@
 import { Session } from './session.ts'
+import { landingTime, tiltBoard } from './tilt.ts'
 import {
   each,
   sprite,
   group,
   scale,
-  xy,
   mark,
   radial,
   target,
@@ -118,14 +118,12 @@ function trail(move: Preview) {
     })
     .join('')
 }
-function render(event?: Event, peek?: Preview, partial = false) {
+function render(event?: Event, peek?: Preview, partial = false, motionMs = 0) {
   const s = event?.state ?? (!partial && peek ? peek.state : (stage?.state ?? game.state))
   const t = event?.tilt ?? torque(peek?.state ?? (stage ? game.state : s))
   const low = lowest(s, t),
     pivot = scale(s.pivot, R)
-  const length = partial ? 82 : Math.min(172, t.magnitude * 13.6)
-  const deg = (Math.atan2(t.x, t.y) * 180) / Math.PI
-  const risk = !partial && t.magnitude > C.SPILL_T
+  const risk = !partial && t.magnitude > C.SPILL_T + C.EPSILON
   const a = event ? [] : (stage?.actions ?? [])
   const active = !event && !s.finished && !peek
   // Only reveal the route here. A full hold preview can also reveal the future tilt.
@@ -136,15 +134,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
       : []
   const landings = aims.map((p) => p.landing)
   const next = !event && !stage ? incoming(s) : []
-  const gimbal = group(
-    pivot,
-    sprite('clinometer', 296) +
-      (length > 1
-        ? `<g transform="rotate(${deg})"><path d="M-6 0L-3 -${length * 0.72}L-9 -${length * 0.72}L0 -${length}L9 -${length * 0.72}L3 -${length * 0.72}L6 0Z" fill="${risk ? '#be2e12' : '#132330'}" stroke="#f9e5bf" stroke-width="2"/></g>`
-        : '') +
-      sprite('pivot-hub', 39),
-  )
-  const holes = each(12, (i) => {
+  function hole(i: number) {
     const k = s.holes[i]
     const enabled =
       active &&
@@ -161,7 +151,9 @@ function render(event?: Event, peek?: Preview, partial = false) {
         (k ? sprite(cargo[k - 1]!, 36) : enabled ? sprite('plus', 25) : ''),
       20,
     )
-  })
+  }
+  document.querySelector('#inner-holes')!.innerHTML = each(C.INNER_HOLES, hole)
+  document.querySelector('#outer-holes')!.innerHTML = each(C.BOWLS, (i) => hole(i + C.INNER_HOLES))
   const bays = each(8, (i) => {
     const b = s.bowls[i]!
     const chosen = event ? event.bowl === i : i === (peek?.landing ?? stage?.landing ?? origin)
@@ -169,6 +161,12 @@ function render(event?: Event, peek?: Preview, partial = false) {
     const enabled = active && (stage ? shift : amount(b) > 0)
     const angle = i * 45,
       word = words[i % 4]!
+    let load = stack(b, !!peek && !partial)
+    if (event?.type === 'drop' && chosen) {
+      const before: Counts = [...b]
+      before[event.kind! - 1]!--
+      load = `<g id="before-drop" opacity="0">${stack(before)}</g><g id="after-drop">${load}</g>`
+    }
     return target(
       radial(angle, R),
       enabled ? 'bowl-' + i : '',
@@ -181,7 +179,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
         (next[i] ? ', incoming weight ' + next[i] : ''),
       sprite('bay', 114, 0, 0, 114, 'class="bay"') +
         mark(word, 49, 0, -23, chosen ? '-active' : '') +
-        stack(b, !!peek && !partial) +
+        load +
         (landings.includes(i)
           ? sprite('ring-landing', 129)
           : chosen
@@ -198,20 +196,16 @@ function render(event?: Event, peek?: Preview, partial = false) {
                   `<title>Gains weight ${next[i]} at round end</title>`,
               )
             : '') +
-        (i === low ? group(radial(angle, 61), sprite('marker-low', 42)) : '') +
+        (i === low ? group(radial(angle, 69), sprite('marker-low', 46)) : '') +
         (event?.type === 'spill' && chosen
           ? sprite('surge', 97, 0, 14, 33) + sprite('crack', 73)
           : ''),
       52,
     )
   })
-  const body =
-    sprite('board-hold', 640, 0, 0, 640, 'class="timber"') +
-    gimbal +
-    holes +
-    bays +
-    (peek && !partial ? trail(peek) : '') +
-    aims.map(trail).join('')
+  const route = (peek && !partial ? trail(peek) : '') + aims.map(trail).join('')
+  document.querySelector('#bays')!.innerHTML = bays + route
+  document.querySelector('#needle')!.setAttribute('fill', risk ? '#be2e12' : '#132330')
   const caption = `<span class="row">Tilt <b>${partial ? '?' : t.magnitude.toFixed(1)}</b></span>
     <span class="gauge" style="--tilt:${(Math.min(C.SPILL_T + 1, t.magnitude) / (C.SPILL_T + 1)) * 100}%">
     <span class="track">${partial ? '' : '<i></i>'}</span><span>${C.SPILL_T}</span></span>
@@ -228,7 +222,6 @@ function render(event?: Event, peek?: Preview, partial = false) {
     `<span class="sets">${sets} ${sets === 1 ? 'set' : 'sets'}</span></div>`
 
   game.display(
-    svg(body),
     caption,
     details,
     event
@@ -241,6 +234,13 @@ function render(event?: Event, peek?: Preview, partial = false) {
             'eye',
           )
         : controls(s),
+  )
+  tiltBoard(
+    t,
+    pivot,
+    partial,
+    motionMs * game.motionSpeed,
+    event?.type === 'drop' ? { bowl: event.bowl!, weight: event.kind! } : undefined,
   )
 }
 function eventTitle(e: Event) {
@@ -377,7 +377,7 @@ function controls(s: State) {
   )
 }
 function hold(k: string, on: boolean) {
-  if (!on || stage) return render()
+  if (!on || stage) return render(undefined, undefined, false, 300)
   const i = k.startsWith('bowl') ? Number(k.split('-')[1]) : origin
   const dirs = directions(game.state, i)
   if (k.startsWith('bowl') && dirs.length !== 1) return
@@ -391,6 +391,7 @@ function hold(k: string, on: boolean) {
       i === origin && order.length === amount(game.state.bowls[i]!) ? order : undefined,
     ),
     game.preview === 'partial',
+    300,
   )
 }
 async function playback(events: Event[]) {
@@ -400,11 +401,11 @@ async function playback(events: Event[]) {
     const ms =
       (
         {
-          drop: 190,
+          drop: 245,
           bonus: 420,
           sow: 140,
           neglect: 125,
-          settle: 235,
+          settle: 520,
           spill: 680,
           other: 400,
           harvest: 230,
@@ -413,7 +414,7 @@ async function playback(events: Event[]) {
           shift: 230,
         } as Record<string, number>
       )[e.type] ?? 0
-    if (ms) render(e)
+    if (ms) render(e, undefined, false, ms)
     if (e.type === 'sow') {
       direction = e.dir!
       previous = e.bowl
@@ -422,15 +423,19 @@ async function playback(events: Event[]) {
       const next = e.bowl!
       const start = previous * 45
       const steps = (8 + direction * (next - previous)) % 8
-      const field = document.querySelector('#field')!
+      const field = document.querySelector('#bays')!
+      const flight = ms * game.motionSpeed * landingTime
+      // Swap stacks on contact so the falling piece only appears once.
+      document.querySelector('#before-drop')!.animate([{ opacity: 1 }, { opacity: 1 }], flight)
+      document.querySelector('#after-drop')!.animate([{ opacity: 0 }, { opacity: 0 }], flight)
       const bead = sprite(cargo[e.kind! - 1]!, 42, 0, -R)
-      field.insertAdjacentHTML('beforeend', '<g id="drop">' + bead + '</g>')
+      field.insertAdjacentHTML('beforeend', '<g id="drop" opacity="0">' + bead + '</g>')
       field.lastElementChild!.animate(
         [
-          { transform: 'rotate(' + start + 'deg)' },
-          { transform: 'rotate(' + (start + direction * steps * 45) + 'deg)' },
+          { transform: 'rotate(' + start + 'deg)', opacity: 1 },
+          { transform: 'rotate(' + (start + direction * steps * 45) + 'deg)', opacity: 1 },
         ],
-        { duration: ms * (game.prefs.speed + 1), easing: 'ease-out', fill: 'forwards' },
+        { duration: flight, easing: 'ease-out' },
       )
       previous = next
     }
@@ -477,4 +482,19 @@ function key(k: string) {
   else if (k === 'cancel') game.game.clear()
   render()
 }
-game.init()
+const gimbal = `<g id="gimbal">
+  ${sprite('clinometer', 296)}
+  <path id="needle" stroke="#f9e5bf" stroke-width="2"/>
+  ${sprite('pivot-hub', 39)}
+</g>`
+// Split overlapping touch targets halfway between the two rings on small screens.
+const holes = `<clipPath id="inner-ring"><circle r="${(R * (C.R_IN + C.R_OUT)) / 2}"/></clipPath>
+  <g id="outer-holes"/><g id="inner-holes" clip-path="url(#inner-ring)"/>`
+game.init(`<div id="field" role="group" aria-label="Game board">
+  <div class="rim base"></div><div class="rim steel"></div>
+  <div class="rim brass"></div><div class="rim band"></div>
+  ${picture('board-hold', 640, 'timber')}
+  <div id="light"></div>
+  ${svg(gimbal + holes, 'plate')}
+  ${svg('', 'bays')}
+</div>`)
