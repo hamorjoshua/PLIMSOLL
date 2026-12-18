@@ -29,6 +29,7 @@ import {
   directions,
   holePoint,
   preview,
+  incoming,
   score,
   simulateAction,
   type Event,
@@ -49,7 +50,7 @@ const guide = [
 ]
 const instructions = `<p><b>Collect sets of three colors and keep the plate level.</b> Tap a bowl twice to sow all its pegs downhill, one per bowl, heaviest first. Choose a direction if both sides are level.</p>
 <p>The last peg activates its bowl. Land on all three colors for a bonus peg of your least stored kind. The weights are ${piece(1)} 1, ${piece(2)} 2 and ${piece(3)} 3.</p>
-<p>Each round has three sowings. Starting and landing bowls get a dot. All other bowls gain a peg at round end. If tilt exceeds 10, the lowest bowl spills and you take one strain.</p>
+<p>Each round has three sowings. Starting and landing bowls get a dot. Every other bowl shows the peg it will gain at round end. If tilt exceeds 10, the lowest bowl spills and you take one strain.</p>
 <p>After 12 rounds each stored set scores 1 point. Subtract 2 per strain and add 3 for final tilt at or below 2.</p>`
 const R = 244
 let origin = -1,
@@ -141,9 +142,18 @@ function render(event?: Event, peek?: Preview, partial = false) {
   const arrow = risk ? danger : ink
   const a = event ? [] : (stage?.actions ?? [])
   const active = !event && !s.finished && !peek
+  // While a bowl is selected, show where each legal sowing goes and lands.
+  // Only the path is shown, never the tilt it produces.
+  const aims =
+    !event && !peek && !stage && origin >= 0 && !s.flags.PEG_ORDER
+      ? directions(s, origin).map((d) => preview(s, origin, d))
+      : []
+  const landings = aims.map((p) => p.landing)
+  const next = !event && !stage ? incoming(s) : []
   const body =
     plate +
     (peek && !partial ? trail(peek) : '') +
+    aims.map(trail).join('') +
     group(
       pivot,
       disc(136, 'none', danger, 1.9, 0, 0, 'stroke-dasharray="6 6"') +
@@ -192,7 +202,19 @@ function render(event?: Event, peek?: Preview, partial = false) {
           disc(48, chosen ? '#ffecb8' : shift ? '#ffe49c' : white, ink, 2.7, 0, 0, 'class="bowl"') +
           mark(word, 29, 0, -18) +
           dots(b) +
-          (touched ? group(radial(angle, 45), disc(6, ink, white, 1.5)) : '') +
+          (landings.includes(i)
+            ? disc(56, 'none', ink, 2.2, 0, 0, 'stroke-dasharray="7 5"')
+            : '') +
+          (touched
+            ? group(radial(angle + 38, 46), disc(6, ink, white, 1.5))
+            : next[i]
+              ? group(
+                  radial(angle + 38, 46),
+                  disc(12, white, ink, 1.5) +
+                    disc(3.6 + 1.6 * next[i]!, colors[next[i]! - 1], ink, 1.3) +
+                    `<title>Gains weight ${next[i]} at round end</title>`,
+                )
+              : '') +
           (i === low
             ? `<path transform="rotate(${angle})" d="M-13 -71H13L0 -54Z" fill="${risk ? danger : gold}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>`
             : ''),
@@ -200,7 +222,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
       )
     })
   const tilt = partial ? '?' : t.magnitude.toFixed(1)
-  const caption = `<span class="row ${risk && !partial ? 'alert' : ''}">${icon('tilt')} Tilt <b>${tilt} / 10</b></span><span class="track"><i class="${risk ? 'risk' : ''}" style="width:${partial ? 0 : Math.min(100, t.magnitude * 10)}%"></i></span><span class="divider"></span><span class="row">${icon('low', 17)} Low point</span>`
+  const caption = `<span class="row ${risk && !partial ? 'alert' : ''}">${icon('tilt')} Tilt <b>${tilt} / 10</b></span><span class="track"><i class="${risk ? 'risk' : ''}" style="width:${partial ? 0 : Math.min(100, t.magnitude * 10)}%"></i></span><span class="divider"></span>${risk && !partial ? '<span class="row alert">Spills at round end</span>' : `<span class="row">${icon('low', 17)} Low point</span>`}`
   const details =
     stats(
       stat('Round', s.round, 12, 'round'),
@@ -316,7 +338,9 @@ function controls(s: State) {
         ' of 3">' +
         each(3, (i) => '<i class="' + (i < s.sowing ? 'filled' : '') + '"></i>') +
         '</span>',
-      'Tap a bowl to select it, then tap again to sow its pegs downhill.',
+      s.sowing === 3
+        ? 'Last sowing this round. Then untouched bowls gain the pegs shown, and a tilt over 10 spills the low bowl.'
+        : 'Tap a bowl to select it, then tap again to sow its pegs downhill.',
     )
   const dirs = directions(s, origin),
     n = amount(s.bowls[origin]!)
@@ -334,7 +358,9 @@ function controls(s: State) {
   return prompt(
     title,
     dirs.length === 1
-      ? 'Tap this bowl again or confirm below.'
+      ? 'Downhill, landing on ' +
+          words[preview(s, origin, dirs[0]!).landing % 4] +
+          '. Tap again or confirm.'
       : 'Both sides are level. Choose a direction.',
     dirs
       .map((d) =>
