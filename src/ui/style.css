@@ -101,6 +101,8 @@ button:focus-visible {
   background: linear-gradient(var(--sky) 50%, var(--panel) 50%);
   isolation: isolate;
   position: relative;
+  /* The transparent corners of the tilted layers can extend past a phone screen. */
+  overflow-x: clip;
 }
 #app::before {
   content: '';
@@ -186,11 +188,50 @@ main {
   -webkit-user-select: none;
 }
 #field {
-  display: block;
+  position: relative;
+  aspect-ratio: 1;
   width: 100%;
-  overflow: visible;
+  transform-style: preserve-3d;
   -webkit-touch-callout: none;
-  filter: drop-shadow(0 2px 2px #47270d26) drop-shadow(0 15px 13px #34210832);
+}
+#field > svg,
+#field .timber {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* The illustrated rim has a radius of 294 on the 640-unit board. */
+.rim,
+#light {
+  position: absolute;
+  inset: 4.2%;
+  border-radius: 50%;
+}
+.rim {
+  background: linear-gradient(105deg, #19252b, #47515a 32%, #1d2b36 64%, #101518);
+}
+.rim.base {
+  background: #13181d;
+  box-shadow: 0 3px 4px #47270d55, 0 15px 26px #34210859;
+  transform: translateZ(calc(-46 * var(--unit)));
+}
+.rim.steel {
+  transform: translateZ(calc(-42 * var(--unit)));
+}
+.rim.brass {
+  background: linear-gradient(105deg, #6a4525, #f5d18f 35%, #a27442 74%, #68401d);
+  transform: translateZ(calc(-32 * var(--unit)));
+}
+.rim.band {
+  transform: translateZ(calc(-27 * var(--unit)));
+}
+#light {
+  background: linear-gradient(#fff1c157, #ffdf9d00 49%, #0c223b85);
+}
+#bays {
+  transform: translateZ(calc(8 * var(--unit)));
 }
 #field * {
   pointer-events: none;
@@ -686,8 +727,8 @@ dialog::backdrop {
     width: var(--board-size);
     margin-bottom: 14px;
   }
-  #field {
-    filter: drop-shadow(0 2px 1px #37241022) drop-shadow(0 8px 9px #3923092b);
+  .rim.base {
+    box-shadow: 0 2px 3px #37241044, 0 8px 18px #3923094d;
   }
   .caption {
     width: min(91vw, 480px);

@@ -52,8 +52,8 @@ export const group = (p: Point, body: string, extra = '') =>
   `<g transform="translate(${xy(p)})" ${extra}>${body}</g>`
 export const each = (n: number, fn: (i: number) => string) =>
   Array.from({ length: n }, (_, i) => fn(i)).join('')
-export const svg = (body: string) =>
-  `<svg id="field" viewBox="-320 -320 640 640" aria-label="Game board">${body}</svg>`
+export const svg = (body: string, id: string) =>
+  `<svg id="${id}" viewBox="-320 -320 640 640">${body}</svg>`
 export function target(p: Point, key: string, label: string, body: string, r = 24) {
   // Recompute on resize so the transparent target stays at least 44 CSS pixels across.
   const hit = Math.max(

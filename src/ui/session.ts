@@ -69,6 +69,11 @@ export class Session {
   get preview() {
     return previewModes[this.prefs.preview]!
   }
+  get motionSpeed() {
+    return this.prefs.speed === 2 || matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : this.prefs.speed + 1
+  }
   get tiers() {
     return this.game.tiers?.(this.state) ?? targets
   }
@@ -207,14 +212,15 @@ export class Session {
     this.finish()
   }
   async play<E>(events: E[], show: (e: E) => number) {
-    if (this.prefs.speed === 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const speed = this.motionSpeed
+    if (!speed) return
     this.playing = true
     let skipped = false
     for (const event of events) {
       const duration = show(event)
       if (duration > 0)
         await new Promise<void>((resolve) => {
-          const t = setTimeout(resolve, duration * (this.prefs.speed + 1))
+          const t = setTimeout(resolve, duration * speed)
           this.cancel = () => {
             clearTimeout(t)
             skipped = true
@@ -226,7 +232,7 @@ export class Session {
     this.cancel = undefined
     this.playing = false
   }
-  display(field: string, below: string, details: string, action: string) {
+  display(below: string, details: string, action: string) {
     const end = !this.playing && isTerminal(this.state)
     const undo = this.history.length || this.game.pending()
     const value = score(this.state)
@@ -234,7 +240,7 @@ export class Session {
     $('#top').innerHTML =
       `<div class="identity">${brand}<h1>${this.game.name}</h1><span class="board-number">Board ${this.state.seed}</span></div>
        <div class="tools">${tool('undo', 'Undo', 'undo', !undo)}${tool('new', 'New game', 'restart')}${tool('help', 'How to play')}${tool('settings', 'Settings')}</div>`
-    $('#board').innerHTML = field + '<div class="caption">' + below + '</div>'
+    $('#board .caption').innerHTML = below
     $('#bottom').innerHTML =
       '<section class="ledger">' +
       details +
@@ -251,7 +257,7 @@ export class Session {
     )
       document.querySelector('.actions')?.scrollIntoView({ block: 'nearest' })
   }
-  init() {
+  init(field: string) {
     document.addEventListener(
       'error',
       (event) => {
@@ -265,6 +271,8 @@ export class Session {
       true,
     )
     const g = this.game
+    // Keep the hold mounted so a new playback cue can reuse its painted layers.
+    $('#board').innerHTML = field + '<div class="caption"></div>'
     document.body.dataset.game = g.name
     const keyFor = (e: Event) =>
       (e.target as Element).closest<HTMLElement>('[data-key]')?.dataset.key
