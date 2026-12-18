@@ -420,6 +420,20 @@ function otherSower(s: State, emit?: Emit) {
   emit?.({ type: 'settle' })
 }
 
+// The peg each bowl would gain if the round ended now: untouched bowls in
+// index order take the next pegs of the Neglect sequence. Pure.
+export function incoming(state: State): (Kind | undefined)[] {
+  const s = copy(state)
+  return s.touched.map((touched) => {
+    if (touched) return undefined
+    if (s.bagIndex === s.bag.length) {
+      s.bag = shuffle(s, bag(RULES.NEGLECT_PER_KIND))
+      s.bagIndex = 0
+    }
+    return s.bag[s.bagIndex++]!
+  })
+}
+
 function roundEnd(s: State, emit?: Emit) {
   for (const [bowl, touched] of s.touched.entries()) {
     if (touched) continue

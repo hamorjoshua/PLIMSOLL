@@ -6,6 +6,7 @@ import {
   isTerminal,
   legalActions,
   preview,
+  incoming,
   score,
   simulateAction,
   torque,
@@ -210,4 +211,24 @@ test('state, events and complete legal actions are deterministic across a full J
     state = played.state
   }
   assert.ok(isTerminal(state))
+})
+
+test('incoming shows exactly the pegs Neglect adds at round end', () => {
+  for (const seed of [3, 17, 2024]) {
+    let s = initial(seed)
+    while (s.sowing < 3) s = simulateAction(s, legalActions(s)[0]!).state
+    const before = JSON.stringify(s)
+    const shown = incoming(s)
+    assert.equal(JSON.stringify(s), before, 'incoming does not change the state')
+    s.touched.forEach((t, i) => assert.equal(shown[i] === undefined, t))
+    const action = legalActions(s)[0]!
+    assert.ok('origin' in action)
+    const sown = preview(s, action.origin, action.dir).state
+    const expected = incoming(sown)
+      .map((kind, bowl) => (kind ? { bowl, kind } : undefined))
+      .filter(Boolean)
+    const { events } = simulateAction(s, action)
+    const added = events.filter((e) => e.type === 'neglect').map((e) => ({ bowl: e.bowl, kind: e.kind }))
+    assert.deepEqual(added, expected)
+  }
 })
