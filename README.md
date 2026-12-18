@@ -6,7 +6,7 @@ Sow cargo downhill, collect sets and keep the hold level over 12 rounds. Tap a b
 
 **PLIMSOLL** is a standalone, installable game for one player. It uses TypeScript, Vite and SVG. It has no backend or runtime libraries. The fonts are bundled with their licenses.
 
-A timber hold, painted cargo and a load-line gauge show the current trim and incoming weights.
+The hold tilts around its pivot as cargo lands. The needle points downhill, and the gauge shows the current load. Spills are checked at round end. Instant playback and reduced motion show the resting angle without the rocking animation.
 
 ## Play locally
 

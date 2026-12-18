@@ -1,4 +1,5 @@
 import { Session } from './session.ts'
+import { lean, tiltBoard } from './tilt.ts'
 import {
   each,
   sprite,
@@ -51,7 +52,7 @@ const instructions = `<h3>Keep the hold level</h3>
 <p>The last piece activates its bay. If that bay holds all three types, you get a bonus piece of the type you have least of.</p>
 <h3>Watch the tilt</h3>
 <p>Each round has three sowings. A dot marks each starting and landing bay. Numbers show the weight each untouched bay gains at the end of the round.</p>
-<p>If tilt exceeds 10, the lowest bay spills and you take one strain.</p>
+<p>The heavy side dips as cargo lands. The needle points downhill. If tilt exceeds 10 at round end, the lowest bay spills and you take one strain.</p>
 <h3>Scoring</h3>
 <p>After 12 rounds, score 1 point per set in your store. Subtract 2 per strain and add 3 if the final tilt is 2 or less.</p>`
 const R = 244
@@ -120,11 +121,11 @@ function trail(move: Preview) {
 }
 function render(event?: Event, peek?: Preview, partial = false) {
   const s = event?.state ?? (!partial && peek ? peek.state : (stage?.state ?? game.state))
-  const t = event?.tilt ?? torque(peek?.state ?? (stage ? game.state : s))
+  // Show the load on the plate at this instant. Direction and the spill
+  // check are still decided by the engine at their normal turn boundaries.
+  const t = torque(peek?.state ?? s)
   const low = lowest(s, t),
     pivot = scale(s.pivot, R)
-  const length = partial ? 82 : Math.min(172, t.magnitude * 13.6)
-  const deg = (Math.atan2(t.x, t.y) * 180) / Math.PI
   const risk = !partial && t.magnitude > C.SPILL_T
   const a = event ? [] : (stage?.actions ?? [])
   const active = !event && !s.finished && !peek
@@ -139,9 +140,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
   const gimbal = group(
     pivot,
     sprite('clinometer', 296) +
-      (length > 1
-        ? `<g transform="rotate(${deg})"><path d="M-6 0L-3 -${length * 0.72}L-9 -${length * 0.72}L0 -${length}L9 -${length * 0.72}L3 -${length * 0.72}L6 0Z" fill="${risk ? '#be2e12' : '#132330'}" stroke="#f9e5bf" stroke-width="2"/></g>`
-        : '') +
+      `<path id="needle" fill="${risk ? '#be2e12' : '#132330'}" stroke="#f9e5bf" stroke-width="2"/>` +
       sprite('pivot-hub', 39),
   )
   const holes = each(12, (i) => {
@@ -205,17 +204,23 @@ function render(event?: Event, peek?: Preview, partial = false) {
       52,
     )
   })
-  const body =
+  const deck =
     sprite('board-hold', 640, 0, 0, 640, 'class="timber"') +
+    `<defs><linearGradient id="light" gradientUnits="userSpaceOnUse" x1="-294" x2="294" y1="0" y2="0">
+      <stop stop-color="#ffe6a4" stop-opacity=".57"/>
+      <stop offset=".5" stop-color="#fff0ca" stop-opacity="0"/>
+      <stop offset="1" stop-color="#1c1010" stop-opacity=".78"/>
+    </linearGradient></defs>
+    <circle r="293" fill="url(#light)" style="opacity:var(--light)"/>` +
     gimbal +
-    holes +
-    bays +
-    (peek && !partial ? trail(peek) : '') +
-    aims.map(trail).join('')
+    each(C.BOWLS, (i) =>
+      group(radial(i * 45, R), '<circle r="54" fill="#121820" stroke="#654629" stroke-width="2"/>'),
+    )
+  const body = holes + bays + (peek && !partial ? trail(peek) : '') + aims.map(trail).join('')
   const caption = `<span class="row">Tilt <b>${partial ? '?' : t.magnitude.toFixed(1)}</b></span>
     <span class="gauge" style="--tilt:${(Math.min(C.SPILL_T + 1, t.magnitude) / (C.SPILL_T + 1)) * 100}%">
     <span class="track">${partial ? '' : '<i></i>'}</span><span>${C.SPILL_T}</span></span>
-    ${risk ? '<span class="alert">Spills at round end</span>' : '<span class="row">' + icon('low', 18) + 'Low point</span>'}`
+    ${risk ? '<span class="alert">Spill risk</span>' : '<span class="row">' + icon('low', 18) + 'Low point</span>'}`
   const sets = Math.min(...s.store)
   const details =
     stats(
@@ -228,7 +233,9 @@ function render(event?: Event, peek?: Preview, partial = false) {
     `<span class="sets">${sets} ${sets === 1 ? 'set' : 'sets'}</span></div>`
 
   game.display(
-    svg(body),
+    '<div class="rim" aria-hidden="true"></div><div class="trim" aria-hidden="true"></div><div class="lip" aria-hidden="true"></div>' +
+      svg(deck, 'deck') +
+      svg(body),
     caption,
     details,
     event
@@ -242,6 +249,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
           )
         : controls(s),
   )
+  tiltBoard(lean(t, partial), pivot, game.prefs.speed)
 }
 function eventTitle(e: Event) {
   switch (e.type) {
@@ -285,7 +293,7 @@ function controls(s: State) {
       buttons = actions
         .map((v, i) => {
           if (v.type !== 'harvest') return ''
-          if (v.second) message = 'Take two types from the lowest bay.'
+          if (v.second) message = 'This bay was lowest when you started. Take two types.'
           return btn(
             'take-' + i,
             piece(v.kind) + (v.second ? piece(v.second) : ' × ' + s.bowls[landing]![v.kind - 1]),
@@ -396,11 +404,34 @@ function hold(k: string, on: boolean) {
 async function playback(events: Event[]) {
   let previous: number | undefined
   let direction = 1
-  await game.play(events, (e) => {
+  // The piece only contributes to the new bay once it touches down.
+  const cues = events.flatMap((event) => {
+    const landing = { event, flight: false }
+    return event.type === 'drop' ? [{ event, flight: true }, landing] : [landing]
+  })
+  await game.play(cues, ({ event: e, flight }) => {
+    if (flight && previous !== undefined) {
+      const ms = 144
+      const next = e.bowl!
+      const start = previous * 45
+      const steps = (8 + direction * (next - previous)) % 8
+      const field = document.querySelector('#field')!
+      const bead = sprite(cargo[e.kind! - 1]!, 42, 0, -R)
+      field.insertAdjacentHTML('beforeend', '<g id="drop">' + bead + '</g>')
+      field.lastElementChild!.animate(
+        [
+          { transform: 'rotate(' + start + 'deg)' },
+          { transform: 'rotate(' + (start + direction * steps * 45) + 'deg)' },
+        ],
+        { duration: ms * (game.prefs.speed + 1), easing: 'ease-out', fill: 'forwards' },
+      )
+      previous = next
+      return ms
+    }
     const ms =
       (
         {
-          drop: 190,
+          drop: 75,
           bonus: 420,
           sow: 140,
           neglect: 125,
@@ -417,22 +448,6 @@ async function playback(events: Event[]) {
     if (e.type === 'sow') {
       direction = e.dir!
       previous = e.bowl
-    }
-    if (e.type === 'drop' && previous !== undefined) {
-      const next = e.bowl!
-      const start = previous * 45
-      const steps = (8 + direction * (next - previous)) % 8
-      const field = document.querySelector('#field')!
-      const bead = sprite(cargo[e.kind! - 1]!, 42, 0, -R)
-      field.insertAdjacentHTML('beforeend', '<g id="drop">' + bead + '</g>')
-      field.lastElementChild!.animate(
-        [
-          { transform: 'rotate(' + start + 'deg)' },
-          { transform: 'rotate(' + (start + direction * steps * 45) + 'deg)' },
-        ],
-        { duration: ms * (game.prefs.speed + 1), easing: 'ease-out', fill: 'forwards' },
-      )
-      previous = next
     }
     return ms
   })

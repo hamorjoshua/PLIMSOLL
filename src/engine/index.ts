@@ -203,8 +203,8 @@ function copy(s: State): State {
   }
 }
 
-// Freeze the needle until the settle cue. In particular, lifting a bowl
-// during playback must not send the needle toward the opposite rim.
+// Keep the turn’s reference tilt until settle. The animated deck uses
+// the live load from each snapshot independently of this value.
 function recorder(s: State, events: Event[]): Emit {
   let tilt = torque(s)
   return (cue) => {

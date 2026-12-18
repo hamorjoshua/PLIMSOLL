@@ -52,17 +52,12 @@ export const group = (p: Point, body: string, extra = '') =>
   `<g transform="translate(${xy(p)})" ${extra}>${body}</g>`
 export const each = (n: number, fn: (i: number) => string) =>
   Array.from({ length: n }, (_, i) => fn(i)).join('')
-export const svg = (body: string) =>
-  `<svg id="field" viewBox="-320 -320 640 640" aria-label="Game board">${body}</svg>`
+export const svg = (body: string, id = 'field') =>
+  `<svg id="${id}" viewBox="-320 -320 640 640" ${id === 'field' ? 'aria-label="Game board"' : 'aria-hidden="true"'}>${body}</svg>`
 export function target(p: Point, key: string, label: string, body: string, r = 24) {
-  // Recompute on resize so the transparent target stays at least 44 CSS pixels across.
-  const hit = Math.max(
-    r,
-    (22.5 * 640) / (document.getElementById('board')!.getBoundingClientRect().width || 320),
-  )
   return group(
     p,
-    body + (key ? `<circle r="${hit}" fill="transparent" class="hit"/>` : ''),
+    body + (key ? `<circle r="${r}" fill="transparent" class="hit"/>` : ''),
     key ? `data-key="${key}" aria-label="${label}" role="button" tabindex="0" class="target"` : '',
   )
 }

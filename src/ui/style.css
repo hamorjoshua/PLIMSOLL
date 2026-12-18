@@ -100,6 +100,7 @@ button:focus-visible {
 #app {
   background: linear-gradient(var(--sky) 50%, var(--panel) 50%);
   isolation: isolate;
+  overflow-x: clip;
   position: relative;
 }
 #app::before {
@@ -190,7 +191,6 @@ main {
   width: 100%;
   overflow: visible;
   -webkit-touch-callout: none;
-  filter: drop-shadow(0 2px 2px #47270d26) drop-shadow(0 15px 13px #34210832);
 }
 #field * {
   pointer-events: none;
@@ -648,9 +648,6 @@ dialog::backdrop {
     grid-row: 3;
     width: min(100%, max(260px, calc(var(--safe-height) - var(--room))));
   }
-  #field {
-    filter: drop-shadow(0 2px 1px #37241022) drop-shadow(0 8px 9px #3923092b);
-  }
   .panel {
     grid-row: 4;
     width: min(calc(100% - 24px), 620px);
@@ -1085,6 +1082,79 @@ dialog::backdrop {
   }
 }
 
+/* Keep the empty corners of the tilted SVG out of the scroll area. */
+@media (orientation: landscape) {
+  #board {
+    overflow-y: clip;
+    overflow-clip-margin: var(--edge);
+  }
+}
+@media (display-mode: standalone) {
+  #app main {
+    overflow-x: hidden;
+  }
+}
+
+/* The iron rim, timber deck and raised bays share the same camera. */
+#board::before {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border-radius: 50%;
+  transform: translate(var(--shade-x), calc(3% + var(--shade-y)));
+  background: #2b170d;
+  opacity: 0.34;
+  filter: blur(calc(16 * var(--unit)));
+  pointer-events: none;
+}
+#board > * {
+  --height: 0;
+  transform: var(--lean) translateZ(calc(var(--height) * var(--unit)));
+}
+#deck,
+.rim,
+.trim,
+.lip {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+#board .rim,
+#board .trim,
+#board .lip {
+  inset: 4.2%;
+  width: auto;
+  border-radius: 50%;
+  background: linear-gradient(
+    110deg,
+    #10191d,
+    #5c6662 20%,
+    #353839 33%,
+    #151f24 51%,
+    #515953 84%,
+    #131b1c
+  );
+}
+#board .rim {
+  --height: -52;
+  box-shadow:
+    inset 0 0 0 calc(3 * var(--unit)) #141714,
+    inset 0 0 0 calc(5 * var(--unit)) #92643e;
+}
+#board .trim {
+  --height: -31;
+  box-shadow:
+    inset 0 0 0 calc(2 * var(--unit)) #1a1a15,
+    inset 0 0 0 calc(5 * var(--unit)) #ca9962;
+}
+#board .lip {
+  --height: -12;
+  box-shadow: inset 0 0 0 calc(2 * var(--unit)) #111b20;
+}
+#board #field {
+  --height: var(--surface);
+}
 .timber {
   filter: saturate(0.79) brightness(1.06);
 }
