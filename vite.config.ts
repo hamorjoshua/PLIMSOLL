@@ -8,9 +8,9 @@ export default defineConfig({
       name: 'Balance',
       shortName: 'Balance',
       cachePrefix: 'plimsoll',
-      theme: '#f8f6ee',
-      background: '#f8f6ee',
-      bar: '#f8f6ee',
+      theme: '#242b30',
+      background: '#ece4d2',
+      bar: '#242b30',
     }),
   ],
 })
