@@ -43,10 +43,17 @@ const guide = [
   'Move an interior piece to another hole or return it to your store.',
   'Move the pivot toward any bay. You can shift three times per game.',
 ]
-const instructions = `<p><b>Collect one of each cargo type and keep the plate level.</b> Tap a bay twice to sow all its pieces downhill, one per bay, heaviest first. Choose a direction if both sides are level.</p>
-<p>The last piece activates its bay. Land on all three cargo types for a bonus piece of your least stored kind. Cargo weights are ${piece(1, 24)} 1, ${piece(2, 24)} 2 and ${piece(3, 24)} 3.</p>
-<p>Each round has three sowings. Starting and landing bays get a dot. The number on each untouched bay shows the weight it will gain at round end. If tilt exceeds 10, the lowest bay spills and you take one strain.</p>
-<p>After 12 rounds each stored set scores 1 point. Subtract 2 per strain and add 3 for final tilt at or below 2.</p>`
+const instructions = `<h3>Keep the hold level</h3>
+<p>Collect sets of three different cargo types. Each piece adds its own weight to the tilt.</p>
+<div class="weights"><span>${piece(1)} Bale · 1</span><span>${piece(2)} Cask · 2</span><span>${piece(3)} Iron · 3</span></div>
+<h3>Sow the cargo</h3>
+<p>Tap a bay to see the route. Tap again to drop one piece in each bay downhill, heaviest first. On level ground, choose a direction.</p>
+<p>The last piece activates its bay. If that bay holds all three types, you get a bonus piece of the type you have least of.</p>
+<h3>Watch the tilt</h3>
+<p>Each round has three sowings. A dot marks each starting and landing bay. Numbers show the weight each untouched bay gains at the end of the round.</p>
+<p>If tilt exceeds 10, the lowest bay spills and you take one strain.</p>
+<h3>Scoring</h3>
+<p>After 12 rounds, score 1 point per set in your store. Subtract 2 per strain and add 3 if the final tilt is 2 or less.</p>`
 const R = 244
 let origin = -1,
   stage: Preview | undefined,
@@ -172,7 +179,7 @@ function render(event?: Event, peek?: Preview, partial = false) {
         amount(b) +
         ' cargo units' +
         (next[i] ? ', incoming weight ' + next[i] : ''),
-      sprite('bay', 114) +
+      sprite('bay', 114, 0, 0, 114, 'class="bay"') +
         mark(word, 49, 0, -23, chosen ? '-active' : '') +
         stack(b, !!peek && !partial) +
         (landings.includes(i)
@@ -187,11 +194,11 @@ function render(event?: Event, peek?: Preview, partial = false) {
           : next[i]
             ? group(
                 radial(angle + 53, 54),
-                sprite('badge-incoming-' + next[i], 29) +
+                `<circle class="incoming" r="13"/><text class="weight" text-anchor="middle" y="7">${next[i]}</text>` +
                   `<title>Gains weight ${next[i]} at round end</title>`,
               )
             : '') +
-        (i === low ? group(radial(angle, 61), sprite('marker-low', 37)) : '') +
+        (i === low ? group(radial(angle, 61), sprite('marker-low', 42)) : '') +
         (event?.type === 'spill' && chosen
           ? sprite('surge', 97, 0, 14, 33) + sprite('crack', 73)
           : ''),
@@ -199,15 +206,16 @@ function render(event?: Event, peek?: Preview, partial = false) {
     )
   })
   const body =
-    sprite('board-hold', 640) +
+    sprite('board-hold', 640, 0, 0, 640, 'class="timber"') +
     gimbal +
     holes +
     bays +
     (peek && !partial ? trail(peek) : '') +
     aims.map(trail).join('')
   const caption = `<span class="row">Tilt <b>${partial ? '?' : t.magnitude.toFixed(1)}</b></span>
- <span class="gauge" style="--tilt:${28.2 + Math.min(11, t.magnitude) * 3.85}%">0 ${partial ? '' : picture('gauge-pin', 22)} <span>10</span></span>
- ${risk ? '<span class="alert">Spills at round end</span>' : '<span class="row">' + icon('low', 27) + 'Low point</span>'}`
+    <span class="gauge" style="--tilt:${(Math.min(C.SPILL_T + 1, t.magnitude) / (C.SPILL_T + 1)) * 100}%">
+    <span class="track">${partial ? '' : '<i></i>'}</span><span>${C.SPILL_T}</span></span>
+    ${risk ? '<span class="alert">Spills at round end</span>' : '<span class="row">' + icon('low', 18) + 'Low point</span>'}`
   const sets = Math.min(...s.store)
   const details =
     stats(
@@ -326,8 +334,8 @@ function controls(s: State) {
         each(3, (i) => '<i class="' + (i < s.sowing ? 'filled' : '') + '"></i>') +
         '</span>',
       s.sowing === 3
-        ? 'Last sowing. Untouched bays gain cargo, then tilt over 10 spills the low bay.'
-        : 'Tap a bay to select it, then tap again to sow its pieces downhill.',
+        ? 'Last sowing. Untouched bays gain cargo, then the low bay spills if tilt exceeds 10.'
+        : 'Tap a bay to see the route. Tap it again to sow the cargo downhill.',
     )
   const dirs = directions(s, origin),
     n = amount(s.bowls[origin]!)
